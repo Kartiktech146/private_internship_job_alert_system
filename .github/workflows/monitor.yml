@@ -1,21 +1,34 @@
 name: Internship alerts
+
 on:
   workflow_dispatch:
+    inputs:
+      test_email:
+        description: 'Send a test email'
+        required: false
+        default: false
+        type: boolean
   schedule:
     - cron: '15 */6 * * *'
+
 permissions:
   contents: write
+
 concurrency:
   group: internship-alerts
   cancel-in-progress: false
+
 jobs:
   monitor:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
       - name: Check sources and send email
         env:
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
@@ -23,10 +36,17 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          TEST_EMAIL: ${{ inputs.test_email }}
         run: python monitor.py
+
       - name: Save seen leads
         run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add state.json
-          if ! git diff --cached --quiet; then git commit -m 'Update alert history'; git push; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f state.json ]; then
+            git add state.json
+            if ! git diff --cached --quiet; then
+              git commit -m "Update alert history"
+              git push
+            fi
+          fi
