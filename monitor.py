@@ -47,6 +47,31 @@ role=re.compile(r'intern|trainee|apprentice|graduate engineer',re.I)
 tech=re.compile(r'software|sde|engineer|developer|data|machine learning|\bai\b|\bml\b|python|technology|computer|technical|cloud|cyber|internship|winternship',re.I)
 def relevant(s): return bool(role.search(s) and tech.search(s))
 def main():
+  if os.getenv('TEST_EMAIL', '').lower() == 'true':
+  host = os.environ['SMTP_HOST']
+  port = int(os.getenv('SMTP_PORT') or '465')
+  user = os.environ['SMTP_USER']
+  password = os.environ['SMTP_PASSWORD']
+  recipient = os.environ['ALERT_EMAIL']
+
+  msg = EmailMessage()
+  msg['Subject'] = 'Internship Alert - Test'
+  msg['From'] = user
+  msg['To'] = recipient
+  msg.set_content('Your internship alert email system is working!')
+
+  if port == 465:
+   with smtplib.SMTP_SSL(host, port, timeout=40) as smtp:
+    smtp.login(user, password)
+    smtp.send_message(msg)
+  else:
+   with smtplib.SMTP(host, port, timeout=40) as smtp:
+    smtp.starttls()
+    smtp.login(user, password)
+    smtp.send_message(msg)
+
+  print('Test email sent successfully')
+  return
  seen=json.loads(STATE.read_text()) if STATE.exists() else {}; new=[]; errors=[]
  def record(key,title,url,source):
   ident=digest(key)
