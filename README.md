@@ -1,0 +1,12 @@
+# Internship alert monitor
+
+Free-to-run Python monitor for 2027-oriented technical internship leads. No server or Python installation needed if using GitHub Actions. It checks 16 public career pages for matching links and Google News RSS searches for 120+ companies. News leads are NOT verified vacancies, and the monitor does not guarantee 2027 eligibility, stipend, PPO, or availability. Career sites with JavaScript, login, blocking, or no relevant link text may not be detected. News is not a complete job index. Add specific official search URLs in PAGES in monitor.py for better coverage. Review source links before applying; never pay a recruitment fee.
+
+## Setup
+1. Create a private GitHub repository and upload the contents of this folder, including the hidden `.github/workflows/monitor.yml` file. If using the web uploader, make sure the workflow is included; extracting and using git locally also works.
+2. In repository Settings > Secrets and variables > Actions, add repository secrets: SMTP_HOST (e.g. smtp.gmail.com), SMTP_PORT (465), SMTP_USER (your email), SMTP_PASSWORD (an app password, not your normal password), ALERT_EMAIL (recipient email). For Gmail, enable 2-Step Verification and create an app password if your account supports it. Never put credentials in code or commit them.
+3. In Settings > Actions > General, allow workflow read/write permissions so it can save deduplication state. Organization rules may restrict this.
+4. Open Actions > Internship alerts > Run workflow. Check the run logs and your inbox. First run can send many historical leads. Later runs send only newly seen leads. Schedule is every six hours (UTC; GitHub may delay scheduled runs). GitHub Actions must be enabled; free usage quotas apply. Scheduled workflows run on the default branch and may be disabled after inactivity.
+5. If no email arrives, inspect logs for errors, spam, and secret settings. If no leads are found no email is sent. State is saved only after successful email delivery; a failed push may cause duplicate alerts. For a manual local test use DRY_RUN=1 python monitor.py (requires internet).
+
+The script does not scrape authenticated pages, bypass blocks, or automatically apply. A career page can change or block requests; errors appear in logs. For more coverage use official job alerts and Google Alerts alongside this monitor. The 2027 batch, paid stipend and PPO are preferences, not verified filters. Check each listing manually. You can edit COMPANIES and PAGES in monitor.py. Do not commit secrets or share your app password.
