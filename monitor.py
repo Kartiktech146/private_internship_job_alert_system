@@ -3,67 +3,98 @@ import json
 import re
 import time
 import smtplib
+import ssl
 import hashlib
 import html
 from email.message import EmailMessage
 from urllib.request import Request, urlopen
 
-# =========================
+# ==================================
 # CONFIGURATION
-# =========================
+# ==================================
 
 STATE_FILE = "state.json"
-
 STATUS_EMAIL = True
+
+# Company name, ATS platform, board ID
+# Board IDs may change over time.
 
 COMPANIES = [
     ("Airbnb", "greenhouse", "airbnb"),
     ("Stripe", "greenhouse", "stripe"),
     ("Databricks", "greenhouse", "databricks"),
+    ("OpenAI", "ashby", "openai"),
     ("Spotify", "lever", "spotify"),
     ("Palantir", "lever", "palantir"),
-    ("OpenAI", "ashby", "openai"),
+
+    ("Figma", "greenhouse", "figma"),
+    ("Notion", "ashby", "notion"),
+    ("Canva", "greenhouse", "canva"),
+    ("Discord", "greenhouse", "discord"),
+    ("Dropbox", "greenhouse", "dropbox"),
+    ("Cloudflare", "greenhouse", "cloudflare"),
+    ("Datadog", "greenhouse", "datadog"),
+    ("MongoDB", "greenhouse", "mongodb"),
+    ("Elastic", "greenhouse", "elastic"),
+    ("GitLab", "greenhouse", "gitlab"),
+    ("Reddit", "greenhouse", "reddit"),
+    ("Roblox", "greenhouse", "roblox"),
+    ("Duolingo", "greenhouse", "duolingo"),
+    ("Coinbase", "greenhouse", "coinbase"),
+    ("DoorDash", "greenhouse", "doordash"),
+    ("Brex", "greenhouse", "brex"),
+    ("Robinhood", "greenhouse", "robinhood"),
+    ("Asana", "greenhouse", "asana"),
+    ("Samsara", "greenhouse", "samsara"),
+    ("Gusto", "greenhouse", "gusto"),
+    ("Plaid", "greenhouse", "plaid"),
+    ("Rippling", "greenhouse", "rippling"),
+    ("Scale AI", "greenhouse", "scaleai"),
+    ("Cohere", "ashby", "cohere"),
+    ("Perplexity", "ashby", "perplexity"),
+    ("Hugging Face", "lever", "huggingface"),
+    ("Deepgram", "ashby", "deepgram"),
+    ("Cursor", "ashby", "cursor"),
+    ("Linear", "ashby", "linear"),
+    ("Vercel", "greenhouse", "vercel"),
+    ("Postman", "greenhouse", "postman"),
+    ("BrowserStack", "greenhouse", "browserstack"),
+    ("Razorpay", "greenhouse", "razorpay"),
+    ("Meesho", "greenhouse", "meesho"),
+    ("PhonePe", "greenhouse", "phonepe"),
+    ("Groww", "greenhouse", "groww"),
 ]
 
 ROLE_KEYWORDS = [
-    "software",
-    "sde",
-    "developer",
-    "engineering",
-    "machine learning",
-    "artificial intelligence",
-    "data science",
-    "data scientist",
-    "data engineer",
-    "backend",
-    "frontend",
-    "full stack",
-    "research"
+    "software", "sde", "developer",
+    "engineering", "engineer",
+    "machine learning", "artificial intelligence",
+    "data science", "data scientist",
+    "data engineer", "backend", "frontend",
+    "full stack", "full-stack", "research",
+    "computer science", "deep learning",
+    "nlp", "computer vision", "ml", "ai"
 ]
 
-LOCATION_KEYWORDS = [
-    "india",
-    "bengaluru",
-    "bangalore",
-    "hyderabad",
-    "pune",
-    "noida",
-    "gurugram",
-    "gurgaon",
-    "mumbai",
-    "chennai",
-    "delhi"
+INDIA_LOCATIONS = [
+    "india", "bengaluru", "bangalore",
+    "hyderabad", "pune", "noida",
+    "gurugram", "gurgaon", "mumbai",
+    "chennai", "delhi", "kolkata",
+    "ahmedabad", "jaipur", "lucknow",
+    "trivandrum", "thiruvananthapuram",
+    "coimbatore", "chandigarh", "indore"
 ]
 
-# =========================
-# LOAD AND SAVE STATE
-# =========================
+# ==================================
+# STATE MANAGEMENT
+# ==================================
 
 def load_state():
     try:
         with open(STATE_FILE, "r") as f:
-            data = json.load(f)
-            return data if isinstance(data, dict) else {}
+            state = json.load(f)
+        return state if isinstance(state, dict) else {}
     except FileNotFoundError:
         return {}
 
@@ -73,15 +104,15 @@ def save_state(state):
         json.dump(state, f, indent=2)
 
 
-# =========================
-# FETCH JSON
-# =========================
+# ==================================
+# FETCH API DATA
+# ==================================
 
 def get_json(url):
     request = Request(
         url,
         headers={
-            "User-Agent": "InternshipMonitor/4.0",
+            "User-Agent": "InternshipMonitor/5.0",
             "Accept": "application/json"
         }
     )
@@ -90,15 +121,15 @@ def get_json(url):
         return json.load(response)
 
 
-def clean_text(text):
-    text = html.unescape(text or "")
-    text = re.sub(r"<[^>]+>", " ", text)
-    return " ".join(text.split())
+def clean_text(value):
+    value = html.unescape(value or "")
+    value = re.sub(r"<[^>]+>", " ", value)
+    return " ".join(value.split())
 
 
-# =========================
-# COMPANY JOB SOURCES
-# =========================
+# ==================================
+# FETCH COMPANY JOBS
+# ==================================
 
 def fetch_jobs(company, platform, board):
 
@@ -107,14 +138,13 @@ def fetch_jobs(company, platform, board):
     if platform == "greenhouse":
 
         url = (
-            f"https://boards-api.greenhouse.io/"
+            "https://boards-api.greenhouse.io/"
             f"v1/boards/{board}/jobs?content=true"
         )
 
         data = get_json(url)
 
         for job in data.get("jobs", []):
-
             jobs.append({
                 "company": company,
                 "title": job.get("title", ""),
@@ -130,7 +160,7 @@ def fetch_jobs(company, platform, board):
     elif platform == "lever":
 
         url = (
-            f"https://api.lever.co/v0/postings/"
+            "https://api.lever.co/v0/postings/"
             f"{board}?mode=json"
         )
 
@@ -155,7 +185,7 @@ def fetch_jobs(company, platform, board):
     elif platform == "ashby":
 
         url = (
-            f"https://api.ashbyhq.com/"
+            "https://api.ashbyhq.com/"
             f"posting-api/job-board/{board}"
         )
 
@@ -180,41 +210,91 @@ def fetch_jobs(company, platform, board):
     return jobs
 
 
-# =========================
-# FILTER INTERNSHIPS
-# =========================
+# ==================================
+# INTERNSHIP FILTER
+# ==================================
 
 def is_relevant(job):
 
     title = job["title"].lower()
     location = job["location"].lower()
+    description = job["description"].lower()
 
     internship = re.search(
-        r"\bintern(ship)?\b",
+        r"\b(intern|internship|internships|trainee)\b",
         title
     )
 
     technical = any(
-        keyword in title
+        re.search(
+            r"\b" + re.escape(keyword) + r"\b",
+            title
+        )
         for keyword in ROLE_KEYWORDS
     )
 
     india = any(
         keyword in location
-        for keyword in LOCATION_KEYWORDS
+        for keyword in INDIA_LOCATIONS
+    )
+
+    # Remote roles need explicit India eligibility.
+    remote_india = (
+        "remote" in location
+        and (
+            "india" in location
+            or re.search(
+                r"remote.{0,35}\bindia\b",
+                description
+            )
+            or re.search(
+                r"\bindia\b.{0,35}remote",
+                description
+            )
+        )
     )
 
     return bool(
         internship
         and technical
-        and india
+        and (india or remote_india)
         and job["url"]
     )
 
 
-# =========================
+# ==================================
+# STIPEND AND PPO INFORMATION
+# ==================================
+
+def extract_details(description):
+
+    stipend = "Not specified"
+    ppo = "Not specified"
+
+    stipend_match = re.search(
+        r"(?:₹|INR|Rs\.?)\s*[\d,]+"
+        r"(?:\s*(?:-|–|to)\s*[\d,]+)?",
+        description,
+        re.IGNORECASE
+    )
+
+    if stipend_match:
+        stipend = stipend_match.group(0)
+
+    if re.search(
+        r"\bPPO\b|pre.?placement offer|"
+        r"return offer|full.time offer",
+        description,
+        re.IGNORECASE
+    ):
+        ppo = "Mentioned in description; verify terms"
+
+    return stipend, ppo
+
+
+# ==================================
 # DUPLICATE PROTECTION
-# =========================
+# ==================================
 
 def job_id(job):
 
@@ -223,9 +303,9 @@ def job_id(job):
     ).hexdigest()
 
 
-# =========================
-# EMAIL FUNCTION
-# =========================
+# ==================================
+# EMAIL FUNCTION - SSL / TLS
+# ==================================
 
 def send_email(subject, body):
 
@@ -241,32 +321,45 @@ def send_email(subject, body):
     message["To"] = receiver
     message.set_content(body)
 
+    context = ssl.create_default_context()
+
     if port == 465:
-        with smtplib.SMTP_SSL(host, port, timeout=30) as smtp:
+
+        with smtplib.SMTP_SSL(
+            host, port, timeout=30,
+            context=context
+        ) as smtp:
+
             smtp.login(user, password)
             smtp.send_message(message)
+
     else:
-        with smtplib.SMTP(host, port, timeout=30) as smtp:
-            smtp.starttls()
+
+        with smtplib.SMTP(
+            host, port, timeout=30
+        ) as smtp:
+
+            smtp.starttls(context=context)
             smtp.login(user, password)
             smtp.send_message(message)
 
     print("Email sent successfully.")
 
 
-# =========================
+# ==================================
 # MAIN MONITOR
-# =========================
+# ==================================
 
 def main():
 
     state = load_state()
-
     new_jobs = []
+    pending_ids = set()
     errors = []
     total_checked = 0
+    successful_sources = 0
 
-    print("Starting V4 Internship Monitor")
+    print("Starting V5 Internship Monitor")
 
     for company, platform, board in COMPANIES:
 
@@ -279,7 +372,7 @@ def main():
             )
 
             total_checked += len(jobs)
-
+            successful_sources += 1
             matches = 0
 
             for job in jobs:
@@ -288,25 +381,20 @@ def main():
                     continue
 
                 matches += 1
-
                 key = job_id(job)
 
-                if key not in state:
-
+                if key not in state and key not in pending_ids:
                     new_jobs.append(job)
+                    pending_ids.add(key)
 
             print(
-                f"{company}: "
-                f"{len(jobs)} jobs checked, "
+                f"{company}: {len(jobs)} jobs checked, "
                 f"{matches} relevant"
             )
 
         except Exception as e:
 
-            errors.append(
-                f"{company}: {str(e)}"
-            )
-
+            errors.append(f"{company}: {e}")
             print(f"Source error: {company}: {e}")
 
         time.sleep(2)
@@ -315,64 +403,68 @@ def main():
     print(f"New relevant leads: {len(new_jobs)}")
     print(f"Source errors: {len(errors)}")
 
-    # =========================
-    # SEND NEW JOB ALERT
-    # =========================
+    # ==================================
+    # NEW INTERNSHIP ALERT
+    # ==================================
 
     if new_jobs:
 
-        body = "New Internship Opportunities\n"
-        body += "=" * 35 + "\n\n"
+        body = "New Internship Opportunities\n\n"
 
         for i, job in enumerate(new_jobs, 1):
+
+            stipend, ppo = extract_details(
+                job["description"]
+            )
 
             body += f"{i}. {job['title']}\n"
             body += f"Company: {job['company']}\n"
             body += f"Location: {job['location']}\n"
+            body += f"Stipend clue: {stipend}\n"
+            body += f"PPO: {ppo}\n"
             body += f"Apply: {job['url']}\n"
-            body += "-" * 35 + "\n\n"
+            body += "-" * 40 + "\n\n"
+
+        body += (
+            "Verify eligibility, stipend and PPO "
+            "on the official job page before applying."
+        )
 
         send_email(
             f"Internship Alert - {len(new_jobs)} New Jobs",
             body
         )
 
-        # Save only after email succeeds
-
         for job in new_jobs:
-
             state[job_id(job)] = True
 
         save_state(state)
 
-    # =========================
-    # STATUS EMAIL
-    # =========================
+    # ==================================
+    # STATUS REPORT
+    # ==================================
 
     if STATUS_EMAIL:
 
-        status = (
-            "Internship Monitor V4 Status\n\n"
-            f"Companies checked: {len(COMPANIES)}\n"
-            f"Total jobs checked: {total_checked}\n"
-            f"New internships: {len(new_jobs)}\n"
-            f"Source errors: {len(errors)}\n"
-        )
+        status = "Internship Monitor V5 Status\n\n"
+        status += f"Sources configured: {len(COMPANIES)}\n"
+        status += f"Sources successful: {successful_sources}\n"
+        status += f"Total jobs checked: {total_checked}\n"
+        status += f"New internships: {len(new_jobs)}\n"
+        status += f"Source errors: {len(errors)}\n"
 
         if errors:
-
             status += "\nSource error details:\n"
             status += "\n".join(errors)
 
         if not new_jobs:
-
             status += (
                 "\nNo new matching internships "
                 "found in this run."
             )
 
         send_email(
-            "Internship Monitor - Status Report",
+            "Internship Monitor V5 - Status Report",
             status
         )
 
