@@ -237,18 +237,20 @@ def send_email(subject, body):
     receiver = os.environ["ALERT_EMAIL"]
 
     message = EmailMessage()
-
     message["Subject"] = subject
     message["From"] = user
     message["To"] = receiver
-
     message.set_content(body)
 
-    with smtplib.SMTP(host, port, timeout=30) as smtp:
-
-        smtp.starttls()
-        smtp.login(user, password)
-        smtp.send_message(message)
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=30) as smtp:
+            smtp.login(user, password)
+            smtp.send_message(message)
+    else:
+        with smtplib.SMTP(host, port, timeout=30) as smtp:
+            smtp.starttls()
+            smtp.login(user, password)
+            smtp.send_message(message)
 
     print("Email sent successfully.")
 
