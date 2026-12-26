@@ -20,7 +20,6 @@ COMPANIES = [
     ("Airbnb", "greenhouse", "airbnb"),
     ("Stripe", "greenhouse", "stripe"),
     ("Databricks", "greenhouse", "databricks"),
-    ("Atlassian", "greenhouse", "atlassian"),
     ("Spotify", "lever", "spotify"),
     ("Palantir", "lever", "palantir"),
     ("OpenAI", "ashby", "openai"),
