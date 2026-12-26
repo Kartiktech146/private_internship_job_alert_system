@@ -1,12 +1,17 @@
-name: Internship Monitor V4
+
+name: V8 India Internship Monitor
 
 on:
-  schedule:
-    - cron: "15 */6 * * *"
   workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
 
 permissions:
   contents: write
+
+concurrency:
+  group: internship-monitor
+  cancel-in-progress: false
 
 jobs:
   monitor:
@@ -23,11 +28,16 @@ jobs:
 
       - name: Run monitor
         env:
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          EMAIL_ADDRESS: ${{ secrets.EMAIL_ADDRESS }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+          RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
+          TO_EMAIL: ${{ secrets.TO_EMAIL }}
         run: python monitor.py
 
       - name: Save state
@@ -35,7 +45,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add state.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Update internship state"
-            git push
-          fi
+          git diff --cached --quiet || git commit -m "Update V8 job monitor state"
+          git push
