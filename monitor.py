@@ -2,662 +2,809 @@
 import os
 import json
 import re
-import html
 import ssl
 import smtplib
-
+import hashlib
+import html
+import time
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from urllib.request import Request, urlopen
-from urllib.parse import quote_plus
+from urllib.error import HTTPError, URLError
 
-# =========================
-# V6 CONFIGURATION
-# =========================
+# ==========================================
+# V7.0 - INDIA JOB & INTERNSHIP MONITOR
+# ==========================================
 
 STATE_FILE = "state.json"
-STATUS_EMAIL = True
 
-COMPANIES = [
-    ("Airbnb", "greenhouse", "airbnb"),
-    ("Stripe", "greenhouse", "stripe"),
-    ("Databricks", "greenhouse", "databricks"),
-    ("OpenAI", "ashby", "openai"),
-    ("Spotify", "lever", "spotify"),
-    ("Palantir", "lever", "palantir"),
-    ("Figma", "greenhouse", "figma"),
-    ("Notion", "ashby", "notion"),
-    ("Discord", "greenhouse", "discord"),
-    ("Dropbox", "greenhouse", "dropbox"),
-    ("Cloudflare", "greenhouse", "cloudflare"),
-    ("Datadog", "greenhouse", "datadog"),
-    ("MongoDB", "greenhouse", "mongodb"),
-    ("Elastic", "greenhouse", "elastic"),
-    ("GitLab", "greenhouse", "gitlab"),
-    ("Reddit", "greenhouse", "reddit"),
-    ("Roblox", "greenhouse", "roblox"),
-    ("Duolingo", "greenhouse", "duolingo"),
-    ("Coinbase", "greenhouse", "coinbase"),
-    ("Brex", "greenhouse", "brex"),
-    ("Robinhood", "greenhouse", "robinhood"),
-    ("Asana", "greenhouse", "asana"),
-    ("Samsara", "greenhouse", "samsara"),
-    ("Gusto", "greenhouse", "gusto"),
-    ("Scale AI", "greenhouse", "scaleai"),
-    ("Cohere", "ashby", "cohere"),
-    ("Perplexity", "ashby", "perplexity"),
-    ("Deepgram", "ashby", "deepgram"),
-    ("Linear", "ashby", "linear"),
-    ("Vercel", "greenhouse", "vercel"),
-    ("Razorpay", "greenhouse",
-     "razorpaysoftwareprivatelimited"),
-    ("Groww", "greenhouse", "groww"),
-]
+EMAIL_ADDRESS = (
+    os.getenv("EMAIL_ADDRESS")
+    or os.getenv("GMAIL_USER")
+    or os.getenv("EMAIL_USER")
+    or os.getenv("SENDER_EMAIL")
+)
 
-# Public job feeds: no API key required
-PUBLIC_FEEDS = [
-    ("Remotive", "https://remotive.com/api/remote-jobs"),
-    ("Arbeitnow",
-     "https://www.arbeitnow.com/api/job-board-api"),
-]
+EMAIL_PASSWORD = (
+    os.getenv("EMAIL_PASSWORD")
+    or os.getenv("GMAIL_APP_PASSWORD")
+    or os.getenv("APP_PASSWORD")
+    or os.getenv("EMAIL_PASS")
+)
 
-# =========================
-# PORTAL SEARCH LINKS
-# Manual search, not scraping
-# =========================
+RECEIVER_EMAIL = (
+    os.getenv("RECEIVER_EMAIL")
+    or os.getenv("TO_EMAIL")
+    or EMAIL_ADDRESS
+)
 
-PORTALS = {
-    "Naukri": "naukri.com",
-    "Indeed": "indeed.com",
-    "LinkedIn": "linkedin.com",
-    "Internshala": "internshala.com",
-    "Glassdoor": "glassdoor.co.in",
-    "Foundit": "foundit.in",
-    "Shine": "shine.com",
-    "Wellfound": "wellfound.com",
-    "Cutshort": "cutshort.io",
-    "Instahyre": "instahyre.com",
-    "Unstop": "unstop.com",
-    "Hirist": "hirist.tech",
-    "TimesJobs": "timesjobs.com",
-    "Freshersworld": "freshersworld.com",
-    "Monster": "monster.com",
-    "ZipRecruiter": "ziprecruiter.com",
-    "Adzuna": "adzuna.in",
-    "Jooble": "jooble.org",
-    "RemoteOK": "remoteok.com",
-    "Remotive": "remotive.com",
-    "Y Combinator": "ycombinator.com",
-    "HackerRank": "hackerrank.com",
+# ==========================================
+# COMPANY CAREER BOARDS
+# Public Greenhouse API
+# ==========================================
+
+GREENHOUSE_BOARDS = {
+    "Razorpay": "razorpay",
+    "Groww": "groww",
+    "Stripe": "stripe",
+    "Databricks": "databricks",
+    "Cloudflare": "cloudflare",
+    "MongoDB": "mongodb",
+    "Figma": "figma",
+    "Notion": "notion",
+    "Atlassian": "atlassian",
+    "Datadog": "datadog",
+    "Airbnb": "airbnb",
+    "OpenAI": "openai",
+    "Coinbase": "coinbase",
+    "Duolingo": "duolingo",
+    "Reddit": "reddit",
+    "Dropbox": "dropbox",
+    "Freshworks": "freshworks",
+    "Postman": "postman",
+    "BrowserStack": "browserstack",
+    "Swiggy": "swiggy",
+    "Zomato": "zomato",
+    "PhonePe": "phonepe",
+    "Meesho": "meesho",
+    "CRED": "cred",
+    "Dream11": "dream11",
+    "InMobi": "inmobi",
+    "Chargebee": "chargebee",
+    "Zeta": "zeta",
+    "Whatfix": "whatfix",
+    "Druva": "druva",
+    "Icertis": "icertis",
+    "Darwinbox": "darwinbox",
 }
 
-SEARCH_TERMS = [
-    "software engineer intern",
-    "machine learning intern",
-    "data science intern",
-    "fresher software engineer",
-    "AI intern"
+# ==========================================
+# LEVER PUBLIC CAREER BOARDS
+# ==========================================
+
+LEVER_BOARDS = {
+    "Spotify": "spotify",
+    "Palantir": "palantir",
+    "Roblox": "roblox",
+    "Brex": "brex",
+    "Gusto": "gusto",
+    "Scale AI": "scaleai",
+    "Cohere": "cohere",
+    "Perplexity": "perplexity",
+    "Deepgram": "deepgram",
+    "Linear": "linear",
+    "Vercel": "vercel",
+    "Unacademy": "unacademy",
+    "upGrad": "upgrad",
+    "Ola": "ola",
+    "OYO": "oyo",
+    "Juspay": "juspay",
+    "Slice": "slice",
+    "Razorpay": "razorpay",
+}
+
+# Board identifiers are candidates.
+# Invalid boards are reported, not silently ignored.
+
+# ==========================================
+# SEARCH KEYWORDS
+# ==========================================
+
+TECH_KEYWORDS = [
+    "software engineer",
+    "software developer",
+    "software development",
+    "software engineering",
+    "sde",
+    "swe",
+    "backend",
+    "back end",
+    "frontend",
+    "front end",
+    "full stack",
+    "fullstack",
+    "machine learning",
+    "deep learning",
+    "artificial intelligence",
+    "data science",
+    "data scientist",
+    "data engineer",
+    "data analyst",
+    "python developer",
+    "java developer",
+    "ai engineer",
+    "ml engineer",
+    "ai intern",
+    "ml intern",
+    "nlp",
+    "computer vision",
+    "research engineer",
+    "research intern",
+    "graduate engineer",
+    "graduate trainee",
+    "technology analyst",
+    "technical intern",
+    "engineering intern",
+    "developer intern",
 ]
 
-# =========================
-# FILTERS
-# =========================
+ENTRY_KEYWORDS = [
+    "intern",
+    "internship",
+    "trainee",
+    "fresher",
+    "fresh graduate",
+    "new grad",
+    "new graduate",
+    "graduate",
+    "early career",
+    "entry level",
+    "entry-level",
+    "associate software",
+    "junior",
+    "apprentice",
+    "apprenticeship",
+    "university graduate",
+    "campus hiring",
+    "campus recruitment",
+]
 
-ROLE_PATTERN = re.compile(
-    r"\b(software|sde|developer|engineering|engineer|"
-    r"machine learning|artificial intelligence|"
-    r"data science|data scientist|data engineer|"
-    r"backend|frontend|full.stack|research|"
-    r"deep learning|nlp|computer vision|ml|ai)\b",
-    re.I
-)
+SENIOR_KEYWORDS = [
+    "senior",
+    "sr.",
+    "sr ",
+    "staff",
+    "principal",
+    "lead",
+    "manager",
+    "director",
+    "head of",
+    "architect",
+    "vice president",
+    "vp ",
+    "distinguished",
+]
 
-ENTRY_PATTERN = re.compile(
-    r"\b(intern|internship|internships|trainee|"
-    r"fresher|freshers|new grad|new graduate|"
-    r"graduate|entry.level|early career|"
-    r"apprentice|apprenticeship)\b",
-    re.I
-)
+INDIA_LOCATIONS = [
+    "india",
+    "bengaluru",
+    "bangalore",
+    "hyderabad",
+    "pune",
+    "mumbai",
+    "delhi",
+    "noida",
+    "gurugram",
+    "gurgaon",
+    "chennai",
+    "kolkata",
+    "lucknow",
+    "ahmedabad",
+    "jaipur",
+    "chandigarh",
+    "kochi",
+    "coimbatore",
+    "thiruvananthapuram",
+    "trivandrum",
+    "bhubaneswar",
+    "indore",
+    "nagpur",
+]
 
-INDIA_PATTERN = re.compile(
-    r"\b(india|bengaluru|bangalore|hyderabad|"
-    r"pune|noida|gurugram|gurgaon|mumbai|"
-    r"chennai|delhi|kolkata|ahmedabad|jaipur|"
-    r"lucknow|trivandrum|coimbatore|chandigarh|"
-    r"indore|thiruvananthapuram)\b",
-    re.I
-)
+PAID_KEYWORDS = [
+    "paid internship",
+    "paid intern",
+    "stipend",
+    "monthly stipend",
+    "paid position",
+    "compensation",
+]
 
-SENIOR_PATTERN = re.compile(
-    r"\b(senior|sr|staff|principal|lead|"
-    r"manager|director|head|vp)\b",
-    re.I
-)
+PPO_KEYWORDS = [
+    "ppo",
+    "pre placement offer",
+    "pre-placement offer",
+    "full time offer",
+    "full-time offer",
+    "return offer",
+    "conversion opportunity",
+]
 
-# =========================
-# STATE MANAGEMENT
-# =========================
+BATCH_KEYWORDS = [
+    "2027",
+    "2026-2027",
+    "2026–2027",
+    "2027 batch",
+    "class of 2027",
+]
 
-def load_state():
-    try:
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            state = json.load(f)
+# ==========================================
+# HTTP AND TEXT HELPERS
+# ==========================================
 
-        if not isinstance(state, dict):
-            raise ValueError("Invalid state format")
-
-        return state
-
-    except FileNotFoundError:
-        return {}
-
-
-def save_state(state):
-    temp = STATE_FILE + ".tmp"
-
-    with open(temp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2)
-
-    os.replace(temp, STATE_FILE)
-
-
-# =========================
-# HTTP FUNCTIONS
-# =========================
-
-def get_json(url):
-
+def fetch_json(url):
     req = Request(
         url,
         headers={
-            "User-Agent": "InternshipMonitor/6.0",
-            "Accept": "application/json"
+            "User-Agent": "JobMonitor/7.0",
+            "Accept": "application/json",
         }
     )
 
-    with urlopen(req, timeout=45) as response:
-        return json.load(response)
+    with urlopen(req, timeout=40) as response:
+        return json.loads(
+            response.read().decode("utf-8")
+        )
 
 
 def clean_text(value):
     value = html.unescape(str(value or ""))
     value = re.sub(r"<[^>]+>", " ", value)
-    return " ".join(value.split())
+    return re.sub(r"\s+", " ", value).strip()
 
 
-# =========================
-# NORMALIZE JOB
-# =========================
+def contains_any(text, keywords):
+    text = text.lower()
+    return any(
+        re.search(
+            r"(?<!\w)" + re.escape(k.lower()) + r"(?!\w)",
+            text
+        )
+        for k in keywords
+    )
 
-def make_job(company, title, location,
-             description, url, source):
+
+def make_job(company, title, location, url,
+             description="", source=""):
 
     return {
-        "company": clean_text(company),
+        "company": company,
         "title": clean_text(title),
         "location": clean_text(location),
-        "description": clean_text(description),
         "url": str(url or "").strip(),
-        "source": source
+        "description": clean_text(description),
+        "source": source,
     }
 
 
-# =========================
-# COMPANY CAREER BOARDS
-# =========================
+# ==========================================
+# GREENHOUSE FETCHER
+# ==========================================
 
-def fetch_company(company, platform, board):
+def fetch_greenhouse(company, board):
+    url = (
+        "https://boards-api.greenhouse.io/v1/"
+        f"boards/{board}/jobs?content=true"
+    )
 
+    data = fetch_json(url)
     jobs = []
 
-    if platform == "greenhouse":
-
-        url = (
-            "https://boards-api.greenhouse.io/"
-            f"v1/boards/{board}/jobs?content=true"
-        )
-
-        data = get_json(url)
-
-        for j in data.get("jobs", []):
-
-            jobs.append(make_job(
+    for j in data.get("jobs", []):
+        jobs.append(
+            make_job(
                 company,
                 j.get("title"),
                 (j.get("location") or {}).get("name"),
-                j.get("content"),
                 j.get("absolute_url"),
-                "Greenhouse"
-            ))
-
-    elif platform == "lever":
-
-        url = (
-            "https://api.lever.co/v0/postings/"
-            f"{board}?mode=json"
+                j.get("content"),
+                "Greenhouse",
+            )
         )
-
-        data = get_json(url)
-
-        for j in data:
-
-            categories = j.get("categories") or {}
-
-            jobs.append(make_job(
-                company,
-                j.get("text"),
-                categories.get("location"),
-                j.get("descriptionPlain"),
-                j.get("hostedUrl"),
-                "Lever"
-            ))
-
-    elif platform == "ashby":
-
-        url = (
-            "https://api.ashbyhq.com/"
-            f"posting-api/job-board/{board}"
-        )
-
-        data = get_json(url)
-
-        for j in data.get("jobs", []):
-
-            if j.get("isListed") is False:
-                continue
-
-            jobs.append(make_job(
-                company,
-                j.get("title"),
-                j.get("location"),
-                j.get("descriptionPlain")
-                or j.get("descriptionHtml"),
-                j.get("jobUrl"),
-                "Ashby"
-            ))
-
-    else:
-        raise ValueError("Unknown platform")
 
     return jobs
 
 
-# =========================
-# PUBLIC JOB FEEDS
-# =========================
+# ==========================================
+# LEVER FETCHER
+# ==========================================
 
-def fetch_public_feed(name, url):
+def fetch_lever(company, board):
+    url = (
+        f"https://api.lever.co/v0/postings/{board}"
+        "?mode=json"
+    )
 
-    data = get_json(url)
+    data = fetch_json(url)
     jobs = []
 
-    if name == "Remotive":
+    if not isinstance(data, list):
+        return jobs
 
-        for j in data.get("jobs", []):
+    for j in data:
+        categories = j.get("categories") or {}
 
-            jobs.append(make_job(
+        locations = categories.get("allLocations") or []
+        location = categories.get("location") or ""
+
+        if locations:
+            location += " | " + " | ".join(locations)
+
+        description = j.get("descriptionPlain") or ""
+
+        for item in j.get("lists") or []:
+            description += " " + str(
+                item.get("content") or ""
+            )
+
+        jobs.append(
+            make_job(
+                company,
+                j.get("text"),
+                location,
+                j.get("hostedUrl"),
+                description,
+                "Lever",
+            )
+        )
+
+    return jobs
+
+
+# ==========================================
+# REMOTIVE PUBLIC FEED
+# ==========================================
+
+def fetch_remotive():
+    data = fetch_json(
+        "https://remotive.com/api/remote-jobs"
+    )
+
+    jobs = []
+
+    for j in data.get("jobs", []):
+        jobs.append(
+            make_job(
                 j.get("company_name"),
                 j.get("title"),
                 j.get("candidate_required_location"),
-                j.get("description"),
                 j.get("url"),
-                "Remotive"
-            ))
-
-    elif name == "Arbeitnow":
-
-        for j in data.get("data", []):
-
-            jobs.append(make_job(
-                j.get("company_name"),
-                j.get("title"),
-                j.get("location"),
                 j.get("description"),
-                j.get("url"),
-                "Arbeitnow"
-            ))
+                "Remotive",
+            )
+        )
 
     return jobs
 
 
-# =========================
-# JOB CLASSIFICATION
-# =========================
+# ==========================================
+# ARBEITNOW PUBLIC FEED
+# ==========================================
 
-def classify_job(job):
-
-    title = job["title"]
-    location = job["location"]
-
-    if not ROLE_PATTERN.search(title):
-        return "not_technical"
-
-    if not ENTRY_PATTERN.search(title):
-        return "not_entry_level"
-
-    if SENIOR_PATTERN.search(title):
-        return "senior"
-
-    if not job["url"].startswith("https://"):
-        return "missing_url"
-
-    if INDIA_PATTERN.search(location):
-        return "india"
-
-    # Worldwide remote jobs need manual verification
-    if re.search(
-        r"\b(worldwide|anywhere|global)\b",
-        location, re.I
-    ):
-        return "remote_review"
-
-    if re.search(r"\bremote\b", location, re.I):
-        return "remote_review"
-
-    return "other_location"
-
-
-# =========================
-# ELIGIBILITY CLUES
-# =========================
-
-def extract_details(job):
-
-    text = job["description"]
-
-    stipend = "Not specified"
-    ppo = "Not specified"
-    graduation = "Verify eligibility"
-
-    match = re.search(
-        r"(?:₹|INR|Rs\.?)\s*[\d,]+"
-        r"(?:\s*(?:-|–|to)\s*[\d,]+)?",
-        text, re.I
+def fetch_arbeitnow():
+    data = fetch_json(
+        "https://www.arbeitnow.com/api/job-board-api"
     )
 
-    if match:
-        stipend = (
-            match.group(0)
-            + " (verify salary/stipend)"
+    jobs = []
+
+    for j in data.get("data", []):
+        location = j.get("location") or ""
+
+        if j.get("remote"):
+            location += " | Remote"
+
+        jobs.append(
+            make_job(
+                j.get("company_name"),
+                j.get("title"),
+                location,
+                j.get("url"),
+                j.get("description"),
+                "Arbeitnow",
+            )
         )
 
+    return jobs
+
+
+# ==========================================
+# JOB FILTER
+# ==========================================
+
+def classify_job(job):
+    title = job["title"].lower()
+    location = job["location"].lower()
+    description = job["description"].lower()
+
+    if not job["url"]:
+        return "missing_url", 0
+
+    # Technical role check
+    if not contains_any(title, TECH_KEYWORDS):
+        return "non_technical", 0
+
+    # Reject senior roles
+    if contains_any(title, SENIOR_KEYWORDS):
+        return "senior", 0
+
+    # Internship / fresher check
+    if not contains_any(title, ENTRY_KEYWORDS):
+        return "not_entry_level", 0
+
+    # Explicit experienced requirements
     if re.search(
-        r"\bPPO\b|pre.?placement offer|"
-        r"return offer|full.time conversion",
-        text, re.I
+        r"\b[3-9]\+?\s*(?:years|yrs)"
+        r"\s*(?:of\s*)?(?:professional\s*)?"
+        r"experience\b",
+        description
     ):
-        ppo = "Mentioned - verify"
+        return "experience_required", 0
 
-    if re.search(r"\b2027\b", text, re.I):
-        graduation = "2027 mentioned - verify"
+    # India location check
+    india = contains_any(location, INDIA_LOCATIONS)
 
-    return stipend, ppo, graduation
+    remote = contains_any(location, ["remote", "worldwide"])
+
+    worldwide = contains_any(
+        location,
+        ["worldwide", "anywhere", "global"]
+    )
+
+    # Remote does not automatically mean India eligible.
+    if not india:
+        if remote or worldwide:
+            return "remote_review", 0
+
+        return "other_location", 0
+
+    # Priority score
+    score = 50
+
+    if contains_any(title, ["intern", "internship"]):
+        score += 20
+
+    if contains_any(description, PAID_KEYWORDS):
+        score += 10
+
+    if contains_any(description, PPO_KEYWORDS):
+        score += 15
+
+    if contains_any(description, BATCH_KEYWORDS):
+        score += 15
+
+    if contains_any(
+        title,
+        ["software engineer", "software developer", "sde"]
+    ):
+        score += 10
+
+    if contains_any(
+        title,
+        ["machine learning", "data science", "ai engineer"]
+    ):
+        score += 5
+
+    return "india_match", score
 
 
-# =========================
-# PORTAL SEARCH LINKS
-# =========================
+# ==========================================
+# DUPLICATE PROTECTION
+# ==========================================
 
-def portal_search_links():
+def job_id(job):
+    key = (
+        job["company"].lower().strip()
+        + "|"
+        + job["url"].strip()
+    )
 
-    links = []
+    return hashlib.sha256(
+        key.encode("utf-8")
+    ).hexdigest()
 
-    for name, domain in PORTALS.items():
 
-        query = (
-            f"site:{domain} "
-            "(\"software engineer intern\" OR "
-            "\"machine learning intern\" OR "
-            "\"data science intern\" OR "
-            "\"fresher software engineer\") "
-            "India"
+def load_state():
+    if not os.path.exists(STATE_FILE):
+        return set()
+
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        if isinstance(data, list):
+            return set(str(x) for x in data)
+
+        if isinstance(data, dict):
+            for key in ["seen", "seen_ids", "sent_ids", "sent"]:
+                if isinstance(data.get(key), list):
+                    return set(str(x) for x in data[key])
+
+    except Exception as e:
+        print("State read error:", e)
+
+    return set()
+
+
+def save_state(seen):
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(
+            {"seen_ids": sorted(seen)},
+            f,
+            indent=2
         )
 
-        url = (
-            "https://www.google.com/search?q="
-            + quote_plus(query)
-        )
 
-        links.append(f"{name}: {url}")
-
-    return links
-
-
-# =========================
-# EMAIL FUNCTION
-# =========================
+# ==========================================
+# EMAIL ALERT
+# ==========================================
 
 def send_email(subject, body):
-
-    host = os.environ["SMTP_HOST"]
-    port = int(os.environ.get("SMTP_PORT", "465"))
-    user = os.environ["SMTP_USER"]
-    password = os.environ["SMTP_PASSWORD"]
-    receiver = os.environ["ALERT_EMAIL"]
+    if not EMAIL_ADDRESS or not EMAIL_PASSWORD:
+        raise RuntimeError(
+            "Email credentials missing in GitHub Secrets"
+        )
 
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = user
-    msg["To"] = receiver
+    msg["From"] = EMAIL_ADDRESS
+    msg["To"] = RECEIVER_EMAIL
+
     msg.set_content(body)
 
     context = ssl.create_default_context()
 
     with smtplib.SMTP_SSL(
-        host, port,
+        "smtp.gmail.com",
+        465,
         context=context,
-        timeout=60
-    ) as server:
+        timeout=40
+    ) as smtp:
+        smtp.login(EMAIL_ADDRESS, EMAIL_PASSWORD)
+        smtp.send_message(msg)
 
-        server.login(user, password)
-        server.send_message(msg)
-
-    print("EMAIL SENT SUCCESSFULLY", flush=True)
+    print("Email sent successfully.")
 
 
-# =========================
-# MAIN SCANNER
-# =========================
+# ==========================================
+# PORTAL SEARCH LINKS
+# Manual searches, not automatic scraping
+# ==========================================
+
+def portal_links():
+    from urllib.parse import quote_plus
+
+    domains = [
+        "naukri.com",
+        "linkedin.com/jobs",
+        "indeed.com",
+        "internshala.com",
+        "unstop.com",
+        "wellfound.com",
+        "cutshort.io",
+        "instahyre.com",
+        "freshersworld.com",
+        "hirist.tech",
+    ]
+
+    links = []
+
+    for domain in domains:
+        query = (
+            f"site:{domain} "
+            '("software engineer intern" OR '
+            '"machine learning intern" OR '
+            '"data science intern" OR '
+            '"SDE intern") India 2027'
+        )
+
+        links.append(
+            "https://www.google.com/search?q="
+            + quote_plus(query)
+        )
+
+    return links
+
+
+# ==========================================
+# MAIN MONITOR
+# ==========================================
 
 def main():
+    print("=" * 45)
+    print("V7.0 INDIA JOB MONITOR")
+    print(datetime.now(timezone.utc).isoformat())
+    print("=" * 45)
 
-    print("=" * 50, flush=True)
-    print("INTERNSHIP MONITOR V6.0 STARTED",
-          flush=True)
-    print("=" * 50, flush=True)
-
-    state = load_state()
+    seen = load_state()
 
     all_jobs = []
     errors = []
     source_report = []
-    new_jobs = []
 
-    successful = 0
+    sources = []
 
-    counts = {
-        "india": 0,
-        "remote_review": 0,
-        "other_location": 0,
-        "not_technical": 0,
-        "not_entry_level": 0,
-        "senior": 0,
-        "missing_url": 0
-    }
+    for company, board in GREENHOUSE_BOARDS.items():
+        sources.append(
+            (company, fetch_greenhouse, board)
+        )
 
-    # =========================
-    # COMPANY SCAN
-    # =========================
+    for company, board in LEVER_BOARDS.items():
+        sources.append(
+            (company, fetch_lever, board)
+        )
 
-    for company, platform, board in COMPANIES:
+    sources.append(("Remotive", fetch_remotive, None))
+    sources.append(("Arbeitnow", fetch_arbeitnow, None))
 
-        print(f"Scanning: {company}", flush=True)
-
+    for company, fetcher, board in sources:
         try:
-            jobs = fetch_company(
-                company, platform, board
-            )
+            if board is None:
+                jobs = fetcher()
+            else:
+                jobs = fetcher(company, board)
 
             all_jobs.extend(jobs)
-            successful += 1
 
             source_report.append(
                 f"{company}: {len(jobs)} jobs"
             )
 
         except Exception as e:
-
-            error = f"{company}: {type(e).__name__}"
-            errors.append(error)
-            print(error, flush=True)
-
-    # =========================
-    # PUBLIC FEED SCAN
-    # =========================
-
-    for name, url in PUBLIC_FEEDS:
-
-        print(f"Scanning feed: {name}", flush=True)
-
-        try:
-            jobs = fetch_public_feed(name, url)
-
-            all_jobs.extend(jobs)
-            successful += 1
-
+            errors.append(f"{company}: {e}")
             source_report.append(
-                f"{name}: {len(jobs)} jobs"
+                f"{company}: ERROR - {e}"
             )
 
-        except Exception as e:
+        time.sleep(0.3)
 
-            error = f"{name}: {type(e).__name__}"
-            errors.append(error)
-            print(error, flush=True)
+    counts = {
+        "india_match": 0,
+        "remote_review": 0,
+        "other_location": 0,
+        "non_technical": 0,
+        "not_entry_level": 0,
+        "senior": 0,
+        "experience_required": 0,
+        "missing_url": 0,
+    }
 
-    # =========================
-    # FILTER AND DEDUPLICATE
-    # =========================
-
-    current_urls = set()
+    matches = []
+    remote_jobs = []
+    current_ids = set()
 
     for job in all_jobs:
+        jid = job_id(job)
 
-        category = classify_job(job)
+        if jid in current_ids:
+            continue
+
+        current_ids.add(jid)
+
+        category, score = classify_job(job)
         counts[category] += 1
 
-        if category not in ("india", "remote_review"):
-            continue
+        job["score"] = score
+        job["id"] = jid
 
-        url = job["url"]
+        if category == "india_match":
+            matches.append(job)
 
-        if url in state or url in current_urls:
-            continue
+        elif category == "remote_review":
+            remote_jobs.append(job)
 
-        current_urls.add(url)
+    matches.sort(
+        key=lambda j: j["score"],
+        reverse=True
+    )
 
-        stipend, ppo, graduation = extract_details(job)
-
-        job["stipend"] = stipend
-        job["ppo"] = ppo
-        job["graduation"] = graduation
-        job["category"] = category
-
-        new_jobs.append(job)
-
-        print(
-            f"NEW: {job['company']} | "
-            f"{job['title']} | {job['location']}",
-            flush=True
-        )
-
-    # =========================
-    # REPORT
-    # =========================
-
-    report = [
-        "INTERNSHIP MONITOR V6.0 REPORT",
-        "=" * 45,
-        f"Company boards: {len(COMPANIES)}",
-        f"Public feeds: {len(PUBLIC_FEEDS)}",
-        f"Sources successful: {successful}",
-        f"Total jobs scanned: {len(all_jobs)}",
-        f"India matches: {counts['india']}",
-        f"Remote - review eligibility: "
-        f"{counts['remote_review']}",
-        f"Other locations: {counts['other_location']}",
-        f"Non-technical: {counts['not_technical']}",
-        f"Not entry level: {counts['not_entry_level']}",
-        f"Senior roles: {counts['senior']}",
-        f"New alerts: {len(new_jobs)}",
-        f"Source errors: {len(errors)}"
+    new_jobs = [
+        j for j in matches
+        if j["id"] not in seen
     ]
 
-    report.append("\nNEW OPPORTUNITIES")
-    report.append("=" * 40)
+    new_remote = [
+        j for j in remote_jobs
+        if j["id"] not in seen
+    ]
 
-    if not new_jobs:
-        report.append("No new matching jobs found.")
+    # ======================================
+    # REPORT
+    # ======================================
 
-    for job in new_jobs:
+    report = [
+        "V7.0 JOB MONITOR REPORT",
+        "=" * 40,
+        f"Sources attempted: {len(sources)}",
+        f"Sources successful: {len(sources) - len(errors)}",
+        f"Total jobs scanned: {len(all_jobs)}",
+        f"Unique jobs: {len(current_ids)}",
+        f"India matches: {counts['india_match']}",
+        f"Remote - review eligibility: {counts['remote_review']}",
+        f"Other locations: {counts['other_location']}",
+        f"Non-technical: {counts['non_technical']}",
+        f"Not entry level: {counts['not_entry_level']}",
+        f"Senior roles: {counts['senior']}",
+        f"Experience required: {counts['experience_required']}",
+        f"Missing URL: {counts['missing_url']}",
+        f"New India alerts: {len(new_jobs)}",
+        f"New remote review alerts: {len(new_remote)}",
+        f"Source errors: {len(errors)}",
+    ]
 
-        report.extend([
-            "",
-            f"Company: {job['company']}",
-            f"Role: {job['title']}",
-            f"Location: {job['location']}",
-            f"Source: {job['source']}",
-            f"Category: {job['category']}",
-            f"Stipend: {job['stipend']}",
-            f"PPO: {job['ppo']}",
-            f"2027: {job['graduation']}",
-            f"Apply: {job['url']}"
-        ])
+    report_text = "\n".join(report)
 
-    report.append("\nSOURCE REPORT")
-    report.extend(source_report)
+    print(report_text)
 
-    if errors:
-        report.append("\nSOURCE ERRORS")
-        report.extend(errors)
+    print("\nSOURCE REPORT")
+    print("\n".join(source_report))
 
-    # Portal links are manual searches, not collected jobs
-    report.append("\n20+ PORTAL SEARCH LINKS")
-    report.append(
-        "Manual search links - not verified vacancies."
-    )
-    report.extend(portal_search_links())
+    # ======================================
+    # EMAIL CONTENT
+    # ======================================
 
-    body = "\n".join(report)
+    body = [report_text]
 
-    print(body, flush=True)
+    if new_jobs:
+        body.append("\nNEW INDIA OPPORTUNITIES")
 
-    # =========================
-    # EMAIL AND SAVE STATE
-    # =========================
+        for i, job in enumerate(new_jobs, 1):
+            body.extend([
+                f"\n{i}. {job['title']}",
+                f"Company: {job['company']}",
+                f"Location: {job['location']}",
+                f"Priority score: {job['score']}",
+                f"Source: {job['source']}",
+                f"Apply: {job['url']}",
+                "Check graduation year, stipend and PPO.",
+            ])
 
-    if successful == 0:
-        raise RuntimeError("All sources failed")
-
-    if new_jobs or STATUS_EMAIL:
-
-        send_email(
-            f"V6 Internship Monitor | "
-            f"{len(new_jobs)} New Jobs",
-            body
+    if new_remote:
+        body.append(
+            "\nREMOTE OPPORTUNITIES - VERIFY INDIA ELIGIBILITY"
         )
 
-    for job in new_jobs:
+        for i, job in enumerate(new_remote[:20], 1):
+            body.extend([
+                f"\n{i}. {job['title']}",
+                f"Company: {job['company']}",
+                f"Location: {job['location']}",
+                f"Apply: {job['url']}",
+            ])
 
-        state[job["url"]] = {
-            "company": job["company"],
-            "title": job["title"]
-        }
+    if new_jobs or new_remote:
+        body.append(
+            "\nRemote eligibility and stipend are not guaranteed."
+        )
 
-    save_state(state)
+        send_email(
+            "V7.0: New Internship & Fresher Opportunities",
+            "\n".join(body)
+        )
 
-    print("STATE SAVED", flush=True)
-    print("V6.0 FINISHED", flush=True)
+        # Mark only after successful email delivery.
+        for job in new_jobs:
+            seen.add(job["id"])
+
+        for job in new_remote[:20]:
+            seen.add(job["id"])
+
+    else:
+        print("\nNo new matching jobs found.")
+
+    save_state(seen)
+
+    print("\nMonitor completed successfully.")
 
 
 if __name__ == "__main__":
