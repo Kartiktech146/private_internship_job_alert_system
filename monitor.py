@@ -6,18 +6,16 @@ import smtplib
 import ssl
 import hashlib
 import html
+
 from email.message import EmailMessage
 from urllib.request import Request, urlopen
 
-# ==================================
+# =========================
 # CONFIGURATION
-# ==================================
+# =========================
 
 STATE_FILE = "state.json"
 STATUS_EMAIL = True
-
-# Company name, ATS platform, board ID
-# Board IDs may change over time.
 
 COMPANIES = [
     ("Airbnb", "greenhouse", "airbnb"),
@@ -50,40 +48,46 @@ COMPANIES = [
     ("Deepgram", "ashby", "deepgram"),
     ("Linear", "ashby", "linear"),
     ("Vercel", "greenhouse", "vercel"),
-    ("Razorpay", "greenhouse", "razorpaysoftwareprivatelimited"),
+    ("Razorpay", "greenhouse",
+     "razorpaysoftwareprivatelimited"),
     ("Groww", "greenhouse", "groww"),
 ]
 
-ROLE_KEYWORDS = [
-    "software", "sde", "developer",
-    "engineering", "engineer",
-    "machine learning", "artificial intelligence",
-    "data science", "data scientist",
-    "data engineer", "backend", "frontend",
-    "full stack", "full-stack", "research",
-    "computer science", "deep learning",
-    "nlp", "computer vision", "ml", "ai"
-]
+ROLE_PATTERN = re.compile(
+    r"\b(software|sde|developer|engineering|"
+    r"engineer|machine learning|artificial intelligence|"
+    r"data science|data scientist|data engineer|"
+    r"backend|frontend|full.stack|research|"
+    r"deep learning|nlp|computer vision|ml|ai)\b",
+    re.IGNORECASE
+)
 
-INDIA_LOCATIONS = [
-    "india", "bengaluru", "bangalore",
-    "hyderabad", "pune", "noida",
-    "gurugram", "gurgaon", "mumbai",
-    "chennai", "delhi", "kolkata",
-    "ahmedabad", "jaipur", "lucknow",
-    "trivandrum", "thiruvananthapuram",
-    "coimbatore", "chandigarh", "indore"
-]
+INTERN_PATTERN = re.compile(
+    r"\b(intern|internship|internships|trainee)\b",
+    re.IGNORECASE
+)
 
-# ==================================
+INDIA_PATTERN = re.compile(
+    r"\b(india|bengaluru|bangalore|hyderabad|"
+    r"pune|noida|gurugram|gurgaon|mumbai|"
+    r"chennai|delhi|kolkata|ahmedabad|jaipur|"
+    r"lucknow|trivandrum|coimbatore|chandigarh|"
+    r"indore|thiruvananthapuram)\b",
+    re.IGNORECASE
+)
+
+# =========================
 # STATE MANAGEMENT
-# ==================================
+# =========================
 
 def load_state():
     try:
         with open(STATE_FILE, "r") as f:
             state = json.load(f)
-        return state if isinstance(state, dict) else {}
+            if not isinstance(state, dict):
+                raise ValueError("Invalid state format")
+            return state
+
     except FileNotFoundError:
         return {}
 
@@ -93,15 +97,15 @@ def save_state(state):
         json.dump(state, f, indent=2)
 
 
-# ==================================
-# FETCH API DATA
-# ==================================
+# =========================
+# FETCH JSON
+# =========================
 
 def get_json(url):
     request = Request(
         url,
         headers={
-            "User-Agent": "InternshipMonitor/5.0",
+            "User-Agent": "InternshipMonitor/5.1",
             "Accept": "application/json"
         }
     )
@@ -116,9 +120,9 @@ def clean_text(value):
     return " ".join(value.split())
 
 
-# ==================================
+# =========================
 # FETCH COMPANY JOBS
-# ==================================
+# =========================
 
 def fetch_jobs(company, platform, board):
 
@@ -134,6 +138,7 @@ def fetch_jobs(company, platform, board):
         data = get_json(url)
 
         for job in data.get("jobs", []):
+
             jobs.append({
                 "company": company,
                 "title": job.get("title", ""),
@@ -196,269 +201,73 @@ def fetch_jobs(company, platform, board):
                 "url": job.get("jobUrl", "")
             })
 
+    else:
+        raise ValueError("Unknown platform")
+
     return jobs
 
 
-# ==================================
-# INTERNSHIP FILTER
-# ==================================
+# =========================
+# DIAGNOSTIC FILTER
+# =========================
 
-def is_relevant(job):
+def classify_job(job):
 
-    title = job["title"].lower()
-    location = job["location"].lower()
-    description = job["description"].lower()
+    title = job["title"]
+    location = job["location"]
+    description = job["description"]
 
-    internship = re.search(
-        r"\b(intern|internship|internships|trainee)\b",
-        title
+    is_intern = bool(INTERN_PATTERN.search(title))
+    is_technical = bool(ROLE_PATTERN.search(title))
+
+    if not is_intern or not is_technical:
+        return "not_technical_intern"
+
+    if not job["url"]:
+        return "missing_url"
+
+    # Explicit India location
+    if INDIA_PATTERN.search(location):
+        return "india"
+
+    # Remote roles with explicit India eligibility
+    remote = bool(
+        re.search(r"\bremote\b", location, re.I)
     )
 
-    technical = any(
+    india_remote = bool(
         re.search(
-            r"\b" + re.escape(keyword) + r"\b",
-            title
-        )
-        for keyword in ROLE_KEYWORDS
-    )
-
-    india = any(
-        keyword in location
-        for keyword in INDIA_LOCATIONS
-    )
-
-    # Remote roles need explicit India eligibility.
-    remote_india = (
-        "remote" in location
-        and (
-            "india" in location
-            or re.search(
-                r"remote.{0,35}\bindia\b",
-                description
-            )
-            or re.search(
-                r"\bindia\b.{0,35}remote",
-                description
-            )
+            r"\bremote\s*[-–,:/()]?\s*india\b"
+            r"|\bindia\s*[-–,:/()]?\s*remote\b"
+            r"|\bremote (?:within|in|from) india\b",
+            description,
+            re.I
         )
     )
 
-    return bool(
-        internship
-        and technical
-        and (india or remote_india)
-        and job["url"]
-    )
+    if remote and india_remote:
+        return "remote_india"
+
+    # Do not automatically assume global remote
+    # means eligible for India.
+    if remote:
+        return "remote_unconfirmed"
+
+    return "other_location"
 
 
-# ==================================
-# STIPEND AND PPO INFORMATION
-# ==================================
+# =========================
+# STIPEND AND PPO CLUES
+# =========================
 
 def extract_details(description):
 
     stipend = "Not specified"
     ppo = "Not specified"
 
-    stipend_match = re.search(
+    match = re.search(
         r"(?:₹|INR|Rs\.?)\s*[\d,]+"
         r"(?:\s*(?:-|–|to)\s*[\d,]+)?",
         description,
-        re.IGNORECASE
+        re.I
     )
-
-    if stipend_match:
-        stipend = stipend_match.group(0)
-
-    if re.search(
-        r"\bPPO\b|pre.?placement offer|"
-        r"return offer|full.time offer",
-        description,
-        re.IGNORECASE
-    ):
-        ppo = "Mentioned in description; verify terms"
-
-    return stipend, ppo
-
-
-# ==================================
-# DUPLICATE PROTECTION
-# ==================================
-
-def job_id(job):
-
-    return hashlib.sha256(
-        job["url"].encode("utf-8")
-    ).hexdigest()
-
-
-# ==================================
-# EMAIL FUNCTION - SSL / TLS
-# ==================================
-
-def send_email(subject, body):
-
-    host = os.environ["SMTP_HOST"]
-    port = int(os.environ["SMTP_PORT"])
-    user = os.environ["SMTP_USER"]
-    password = os.environ["SMTP_PASSWORD"]
-    receiver = os.environ["ALERT_EMAIL"]
-
-    message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = user
-    message["To"] = receiver
-    message.set_content(body)
-
-    context = ssl.create_default_context()
-
-    if port == 465:
-
-        with smtplib.SMTP_SSL(
-            host, port, timeout=30,
-            context=context
-        ) as smtp:
-
-            smtp.login(user, password)
-            smtp.send_message(message)
-
-    else:
-
-        with smtplib.SMTP(
-            host, port, timeout=30
-        ) as smtp:
-
-            smtp.starttls(context=context)
-            smtp.login(user, password)
-            smtp.send_message(message)
-
-    print("Email sent successfully.")
-
-
-# ==================================
-# MAIN MONITOR
-# ==================================
-
-def main():
-
-    state = load_state()
-    new_jobs = []
-    pending_ids = set()
-    errors = []
-    total_checked = 0
-    successful_sources = 0
-
-    print("Starting V5 Internship Monitor")
-
-    for company, platform, board in COMPANIES:
-
-        try:
-
-            print(f"Checking {company}...")
-
-            jobs = fetch_jobs(
-                company, platform, board
-            )
-
-            total_checked += len(jobs)
-            successful_sources += 1
-            matches = 0
-
-            for job in jobs:
-
-                if not is_relevant(job):
-                    continue
-
-                matches += 1
-                key = job_id(job)
-
-                if key not in state and key not in pending_ids:
-                    new_jobs.append(job)
-                    pending_ids.add(key)
-
-            print(
-                f"{company}: {len(jobs)} jobs checked, "
-                f"{matches} relevant"
-            )
-
-        except Exception as e:
-
-            errors.append(f"{company}: {e}")
-            print(f"Source error: {company}: {e}")
-
-        time.sleep(2)
-
-    print(f"Total jobs checked: {total_checked}")
-    print(f"New relevant leads: {len(new_jobs)}")
-    print(f"Source errors: {len(errors)}")
-
-    # ==================================
-    # NEW INTERNSHIP ALERT
-    # ==================================
-
-    if new_jobs:
-
-        body = "New Internship Opportunities\n\n"
-
-        for i, job in enumerate(new_jobs, 1):
-
-            stipend, ppo = extract_details(
-                job["description"]
-            )
-
-            body += f"{i}. {job['title']}\n"
-            body += f"Company: {job['company']}\n"
-            body += f"Location: {job['location']}\n"
-            body += f"Stipend clue: {stipend}\n"
-            body += f"PPO: {ppo}\n"
-            body += f"Apply: {job['url']}\n"
-            body += "-" * 40 + "\n\n"
-
-        body += (
-            "Verify eligibility, stipend and PPO "
-            "on the official job page before applying."
-        )
-
-        send_email(
-            f"Internship Alert - {len(new_jobs)} New Jobs",
-            body
-        )
-
-        for job in new_jobs:
-            state[job_id(job)] = True
-
-        save_state(state)
-
-    # ==================================
-    # STATUS REPORT
-    # ==================================
-
-    if STATUS_EMAIL:
-
-        status = "Internship Monitor V5 Status\n\n"
-        status += f"Sources configured: {len(COMPANIES)}\n"
-        status += f"Sources successful: {successful_sources}\n"
-        status += f"Total jobs checked: {total_checked}\n"
-        status += f"New internships: {len(new_jobs)}\n"
-        status += f"Source errors: {len(errors)}\n"
-
-        if errors:
-            status += "\nSource error details:\n"
-            status += "\n".join(errors)
-
-        if not new_jobs:
-            status += (
-                "\nNo new matching internships "
-                "found in this run."
-            )
-
-        send_email(
-            "Internship Monitor V5 - Status Report",
-            status
-        )
-
-    print("Monitor completed.")
-
-
-if __name__ == "__main__":
-    main()
